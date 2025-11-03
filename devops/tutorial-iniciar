@@ -1,0 +1,17 @@
+//# COMANDOS PRINCIPAIS:
+
+//#> pip install virtualenv
+//#> virtualenv test
+//#> source teste/bin/activate
+//#> deactivate
+
+//#> Ou
+
+//#> pip install virtualenv
+//#> python -m virtualenv test
+//#>ou python -m venv test
+//#> .\test\Scripts\Activate.ps1
+//#> deactivate
+
+//#>subprocess.run["python", "-m", "venv", "myenv"])
+//#> python3 script_venv.sh C:\Users\Antonio Demarchi\PycharmProjects\devops\dash

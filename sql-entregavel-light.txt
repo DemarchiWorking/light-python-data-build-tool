@@ -1,0 +1,172 @@
+Script Banco de Dados SQL
+
+########################################################################
+-- Criação de Tipos Personalizados (Enums) para Valores Fixos
+CREATE TYPE tipo_cliente_enum AS ENUM ('Residencial', 'Comercial', 'Industrial');
+CREATE TYPE tipo_medicao_enum AS ENUM ('Normal', 'Estimada');
+COMMENT ON TYPE tipo_cliente_enum IS 'Enum para tipos de cliente: Residencial, Comercial, Industrial.';
+COMMENT ON TYPE tipo_medicao_enum IS 'Enum para tipos de medição: Normal, Estimada.';
+########################################################################
+
+
+########################################################################
+-- Tabela de Estados
+CREATE TABLE estado (
+    id_estado SERIAL PRIMARY KEY,
+    estado VARCHAR(2) NOT NULL UNIQUE,
+    CONSTRAINT chk_estado_length CHECK (LENGTH(estado) = 2)
+);
+COMMENT ON TABLE estado IS 'Tabela para estados únicos, usada para perdas de energia.';
+COMMENT ON COLUMN estado.id_estado IS 'Chave primária auto-incrementada.';
+COMMENT ON COLUMN estado.estado IS 'Sigla do estado (ex: ''SP'').';
+########################################################################
+
+
+########################################################################
+-- Tabela de Localização
+CREATE TABLE localizacao (
+    id_localizacao SERIAL PRIMARY KEY,
+    id_estado INT NOT NULL,
+    cidade VARCHAR(100) NOT NULL,
+    UNIQUE (id_estado, cidade),
+    FOREIGN KEY (id_estado) REFERENCES estado(id_estado) ON DELETE RESTRICT
+);
+COMMENT ON TABLE localizacao IS 'Tabela para localizações (cidade/estado), usada para clientes e ocorrências.';
+COMMENT ON COLUMN localizacao.id_localizacao IS 'Chave primária auto-incrementada.';
+COMMENT ON COLUMN localizacao.id_estado IS 'Referência ao estado (FK para estado).';
+COMMENT ON COLUMN localizacao.cidade IS 'Nome da cidade.';
+########################################################################
+
+
+########################################################################
+-- Tabela de Clientes
+CREATE TABLE clientes (
+    id_cliente INT PRIMARY KEY,
+    nome_cliente VARCHAR(255) NOT NULL,
+    id_localizacao INT NOT NULL,
+    tipo_cliente tipo_cliente_enum NOT NULL,
+    data_adesao DATE NOT NULL,
+    FOREIGN KEY (id_localizacao) REFERENCES localizacao(id_localizacao) ON DELETE RESTRICT
+);
+COMMENT ON TABLE clientes IS 'Tabela para informações cadastrais dos clientes.';
+COMMENT ON COLUMN clientes.id_cliente IS 'ID original do cliente do CSV.';
+COMMENT ON COLUMN clientes.nome_cliente IS 'Nome completo do cliente.';
+COMMENT ON COLUMN clientes.id_localizacao IS 'Referência à localização (FK para localizacao).';
+COMMENT ON COLUMN clientes.tipo_cliente IS 'Tipo de cliente (enum: Residencial, Comercial, Industrial).';
+COMMENT ON COLUMN clientes.data_adesao IS 'Data de adesão ao serviço.';
+########################################################################
+
+
+########################################################################
+-- Tabela de Tempo
+CREATE TABLE tempo (
+    id_tempo SERIAL PRIMARY KEY,
+    data DATE NOT NULL UNIQUE,
+    ano SMALLINT NOT NULL,
+    mes SMALLINT NOT NULL CHECK (mes BETWEEN 1 AND 12),
+    dia SMALLINT NOT NULL CHECK (dia BETWEEN 1 AND 31),
+    trimestre SMALLINT NOT NULL CHECK (trimestre BETWEEN 1 AND 4),
+    semestre SMALLINT NOT NULL CHECK (semestre BETWEEN 1 AND 2),
+    dia_da_semana SMALLINT NOT NULL CHECK (dia_da_semana BETWEEN 1 AND 7),
+    nome_dia_da_semana VARCHAR(20) NOT NULL,
+    eh_feriado BOOLEAN DEFAULT FALSE
+);
+COMMENT ON TABLE tempo IS 'Tabela para análises temporais (ex: agregações por mês/ano).';
+COMMENT ON COLUMN tempo.id_tempo IS 'Chave primária auto-incrementada.';
+COMMENT ON COLUMN tempo.data IS 'Data completa (ex: 2024-01-01).';
+COMMENT ON COLUMN tempo.ano IS 'Ano extraído da data.';
+COMMENT ON COLUMN tempo.mes IS 'Mês (1-12).';
+COMMENT ON COLUMN tempo.dia IS 'Dia do mês (1-31).';
+COMMENT ON COLUMN tempo.trimestre IS 'Trimestre do ano (1-4).';
+COMMENT ON COLUMN tempo.semestre IS 'Semestre do ano (1-2).';
+COMMENT ON COLUMN tempo.dia_da_semana IS 'Dia da semana (1=Domingo, 7=Sábado).';
+COMMENT ON COLUMN tempo.nome_dia_da_semana IS 'Nome do dia da semana (ex: Segunda).';
+COMMENT ON COLUMN tempo.eh_feriado IS 'Indica se é feriado.';
+########################################################################
+
+
+########################################################################
+-- Tabela de Medições de Energia
+CREATE TABLE medicoes_energia (
+    id_medicao BIGSERIAL PRIMARY KEY,
+    id_cliente INT NOT NULL,
+    id_tempo INT NOT NULL,
+    consumo_kwh NUMERIC(10, 2) NOT NULL CHECK (consumo_kwh >= 0),
+    tipo_medicao tipo_medicao_enum NOT NULL,
+    FOREIGN KEY (id_cliente) REFERENCES clientes(id_cliente) ON DELETE RESTRICT,
+    FOREIGN KEY (id_tempo) REFERENCES tempo(id_tempo) ON DELETE RESTRICT
+);
+COMMENT ON TABLE medicoes_energia IS 'Tabela para medições mensais de consumo energético.';
+COMMENT ON COLUMN medicoes_energia.id_medicao IS 'Chave primária artificial auto-incrementada.';
+COMMENT ON COLUMN medicoes_energia.id_cliente IS 'Referência ao cliente (FK para clientes).';
+COMMENT ON COLUMN medicoes_energia.id_tempo IS 'Referência à data (FK para tempo).';
+COMMENT ON COLUMN medicoes_energia.consumo_kwh IS 'Consumo em kWh.';
+COMMENT ON COLUMN medicoes_energia.tipo_medicao IS 'Tipo de medição (enum: Normal, Estimada).';
+########################################################################
+
+
+########################################################################
+-- Tabela de Perdas de Energia
+CREATE TABLE perdas_energia (
+    id_perda BIGSERIAL PRIMARY KEY,
+    id_tempo INT NOT NULL,
+    id_estado INT NOT NULL,
+    perda_tecnica_kwh NUMERIC(10, 2) NOT NULL CHECK (perda_tecnica_kwh >= 0),
+    perda_nao_tecnica_kwh NUMERIC(10, 2) NOT NULL CHECK (perda_nao_tecnica_kwh >= 0),
+    UNIQUE (id_tempo, id_estado),
+    FOREIGN KEY (id_tempo) REFERENCES tempo(id_tempo) ON DELETE RESTRICT,
+    FOREIGN KEY (id_estado) REFERENCES estado(id_estado) ON DELETE RESTRICT
+);
+COMMENT ON TABLE perdas_energia IS 'Tabela para perdas técnicas e não técnicas por estado/mês.';
+COMMENT ON COLUMN perdas_energia.id_perda IS 'Chave primária artificial auto-incrementada.';
+COMMENT ON COLUMN perdas_energia.id_tempo IS 'Referência à data (FK para tempo).';
+COMMENT ON COLUMN perdas_energia.id_estado IS 'Referência ao estado (FK para estado).';
+COMMENT ON COLUMN perdas_energia.perda_tecnica_kwh IS 'Perdas técnicas em kWh.';
+COMMENT ON COLUMN perdas_energia.perda_nao_tecnica_kwh IS 'Perdas não técnicas em kWh.';
+########################################################################
+
+
+########################################################################
+-- Tabela de Ocorrências Técnicas
+CREATE TABLE ocorrencias_tecnicas (
+    id_ocorrencia INT PRIMARY KEY,
+    data_ocorrencia TIMESTAMP NOT NULL,
+    id_localizacao INT NOT NULL,
+    tipo_ocorrencia VARCHAR(100) NOT NULL,
+    tempo_reparo_h NUMERIC(5, 2) CHECK (tempo_reparo_h >= 0 OR tempo_reparo_h IS NULL),
+    FOREIGN KEY (id_localizacao) REFERENCES localizacao(id_localizacao) ON DELETE RESTRICT
+);
+COMMENT ON TABLE ocorrencias_tecnicas IS 'Tabela para ocorrências técnicas (ex: quedas de energia).';
+COMMENT ON COLUMN ocorrencias_tecnicas.id_ocorrencia IS 'ID original da ocorrência do CSV.';
+COMMENT ON COLUMN ocorrencias_tecnicas.data_ocorrencia IS 'Data e hora da ocorrência.';
+COMMENT ON COLUMN ocorrencias_tecnicas.id_localizacao IS 'Referência à localização (FK para localizacao).';
+COMMENT ON COLUMN ocorrencias_tecnicas.tipo_ocorrencia IS 'Tipo de ocorrência (ex: Queda de energia).';
+COMMENT ON COLUMN ocorrencias_tecnicas.tempo_reparo_h IS 'Tempo de reparo em horas (pode ser NULL).';
+########################################################################
+
+
+########################################################################
+-- Índices para Otimização de Performance OLAP
+CREATE INDEX idx_localizacao_id_estado ON localizacao (id_estado);
+CREATE INDEX idx_clientes_id_localizacao ON clientes (id_localizacao);
+CREATE INDEX idx_clientes_tipo_cliente ON clientes (tipo_cliente);
+CREATE INDEX idx_tempo_ano_mes ON tempo (ano, mes);
+CREATE INDEX idx_medicoes_id_cliente ON medicoes_energia (id_cliente);
+CREATE INDEX idx_medicoes_id_tempo ON medicoes_energia (id_tempo);
+CREATE INDEX idx_perdas_id_tempo ON perdas_energia (id_tempo);
+CREATE INDEX idx_perdas_id_estado ON perdas_energia (id_estado);
+CREATE INDEX idx_ocorrencias_data_ocorrencia ON ocorrencias_tecnicas (data_ocorrencia);
+CREATE INDEX idx_ocorrencias_id_localizacao ON ocorrencias_tecnicas (id_localizacao);
+COMMENT ON INDEX idx_localizacao_id_estado IS 'Índice para joins frequentes com estado.';
+COMMENT ON INDEX idx_clientes_id_localizacao IS 'Índice para joins com localizacao.';
+COMMENT ON INDEX idx_clientes_tipo_cliente IS 'Índice para filtros por tipo de cliente.';
+COMMENT ON INDEX idx_tempo_ano_mes IS 'Índice para agregações temporais (ex: por ano/mês).';
+COMMENT ON INDEX idx_medicoes_id_cliente IS 'Índice para joins com clientes.';
+COMMENT ON INDEX idx_medicoes_id_tempo IS 'Índice para filtros temporais em medições.';
+COMMENT ON INDEX idx_perdas_id_tempo IS 'Índice para filtros temporais em perdas.';
+COMMENT ON INDEX idx_perdas_id_estado IS 'Índice para filtros por estado em perdas.';
+COMMENT ON INDEX idx_ocorrencias_data_ocorrencia IS 'Índice para filtros por data de ocorrência.';
+COMMENT ON INDEX idx_ocorrencias_id_localizacao IS 'Índice para joins com localizacao em ocorrências.';
+########################################################################
+
+
